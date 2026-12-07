@@ -1,0 +1,64 @@
+services:
+  node1:
+    image: cockroachdb/cockroach:v23.1.11
+    container_name: node1
+    hostname: node1
+    command: start --insecure --advertise-addr=node1 --join=node1,node2,node3 --http-addr=:8080
+    ports:
+      - "26257:26257"
+      - "8080:8080"
+    networks:
+      - crdb-net
+
+  node2:
+    image: cockroachdb/cockroach:v23.1.11
+    container_name: node2
+    hostname: node2
+    command: start --insecure --advertise-addr=node2 --join=node1,node2,node3 --http-addr=:8081
+    ports:
+      - "26258:26257"
+      - "8081:8081"
+    networks:
+      - crdb-net
+
+  node3:
+    image: cockroachdb/cockroach:v23.1.11
+    container_name: node3
+    hostname: node3
+    command: start --insecure --advertise-addr=node3 --join=node1,node2,node3 --http-addr=:8082
+    ports:
+      - "26259:26257"
+      - "8082:8082"
+    networks:
+      - crdb-net
+
+  cluster-init:
+    image: cockroachdb/cockroach:v23.1.11
+    depends_on:
+      - node1
+      - node2
+      - node3
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        sleep 5
+        /cockroach/cockroach init --insecure --host=node1:26257 || true
+    networks:
+      - crdb-net
+
+  haproxy:
+    image: haproxy:2.9-alpine
+    container_name: haproxy
+    depends_on:
+      - cluster-init
+    volumes:
+      - ./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    ports:
+      - "26260:26257"
+      - "8404:8404"
+    networks:
+      - crdb-net
+
+networks:
+  crdb-net:
+    driver: bridge
