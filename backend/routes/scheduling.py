@@ -25,12 +25,13 @@ def auto_schedule(
         with pool.connection() as conn:
             with conn.transaction():
 
-                # Get user's daily capacity
+                # Lock the user row to prevent concurrent scheduling
                 user = conn.execute(
                     """
                     SELECT daily_capacity_minutes
                     FROM users
                     WHERE id = %s
+                    FOR UPDATE
                     """,
                     (user_id,),
                 ).fetchone()
@@ -42,6 +43,24 @@ def auto_schedule(
                     )
 
                 capacity = user[0]
+
+                # Find the last reserved time of existing tasks
+                last_box = conn.execute(
+                    """
+                    SELECT MAX(box_end)
+                    FROM tasks
+                    WHERE assignee_id = %s
+                    AND status = 'in_box'
+                    """,
+                    (user_id,),
+                ).fetchone()
+
+                now = datetime.now(timezone.utc)
+
+                start_time = now
+
+                if last_box[0] is not None:
+                    start_time = max(now, last_box[0])
 
                 # Get planned tasks
                 rows = conn.execute(
@@ -63,11 +82,11 @@ def auto_schedule(
                     for row in rows
                 ]
 
-                # Run scheduling algorithm
+                # Run scheduling algorithm after reserved tasks
                 boxes = schedule_tasks(
                     tasks,
                     daily_capacity_minutes=capacity,
-                    start_time=datetime.now(timezone.utc),
+                    start_time=start_time,
                     algo=algo,
                 )
 

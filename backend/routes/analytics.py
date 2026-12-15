@@ -33,7 +33,7 @@ def get_project_analytics(project_id: UUID):
                 detail="Project not found"
             )
 
-        # Calculate analytics
+        # Calculate task analytics
         row = conn.execute(
             """
             SELECT
@@ -65,6 +65,17 @@ def get_project_analytics(project_id: UUID):
             (project_id,),
         ).fetchone()
 
+        # Count project deliverables (attachments)
+        deliverables_count = conn.execute(
+            """
+            SELECT COUNT(ta.id)
+            FROM task_attachments ta
+            JOIN tasks t ON t.id = ta.task_id
+            WHERE t.project_id = %s
+            """,
+            (project_id,),
+        ).fetchone()[0]
+
     (
         total,
         planned,
@@ -93,4 +104,5 @@ def get_project_analytics(project_id: UUID):
         "total_estimated_minutes": estimated,
         "total_actual_minutes": actual,
         "completion_percentage": completion,
+        "deliverables_count": deliverables_count,
     }
